@@ -1,0 +1,21 @@
+# 作業系統
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 編輯器
+.vscode/
+.idea/
+*.swp
+
+# 開發工具產出（不進版控）
+.workbuddy/
+.playwright-mcp/
+node_modules/
+__pycache__/
+*.log
+
+# 本機環境／金鑰
+.env
+.env.local
+*.pem

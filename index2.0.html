@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>偏鄉醫療輔助平台 · 原型演示</title>
+  <link rel="stylesheet" href="styles.css?v=5">
+  <!--
+    騰訊地圖：WorkBuddy 代理模式，前端不帶 API key（占位符由運行環境替換）。
+    在 WorkBuddy 以外的環境（直接開檔、靜態伺服器、GitHub Pages）占位符不會被替換，
+    此時不載入地圖 SDK，改用內建的離線醫院分佈圖，避免鑑權失敗與 console 錯誤。
+  -->
+  <script type="text/javascript">
+    (function () {
+      var host = 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__';
+      var unresolved = host.indexOf('__WB_') >= 0;
+      var key = (new URLSearchParams(location.search)).get('tmapKey') || '';
+      if (unresolved && !key) { window.__RC_MAP_MODE = 'offline'; return; }
+      window.__RC_MAP_MODE = key ? 'key' : 'proxy';
+      if (!key) { window._TMapSecurityConfig = { serviceHost: host }; }
+      var s = document.createElement('script');
+      s.src = 'https://map.qq.com/api/gljs?v=1.exp&libraries=service' + (key ? '&key=' + encodeURIComponent(key) : '');
+      s.onerror = function () { window.__RC_MAP_MODE = 'offline'; };
+      document.head.appendChild(s);
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">醫</div>
+      <div>
+        <div class="brand-title">偏鄉醫療輔助平台</div>
+        <div class="brand-sub">Remote Care Assistant · 黑客松原型</div>
+      </div>
+    </div>
+    <nav class="role-tabs" id="roleTabs">
+      <button class="role-tab active" data-role="elder">老人端</button>
+      <button class="role-tab" data-role="child">子女端</button>
+      <button class="role-tab" data-role="doctor">醫生端</button>
+    </nav>
+    <div class="top-actions">
+      <span class="mode-badge" title="資料存放在此瀏覽器，可於設定中串接自己的 AI API">本地演示模式</span>
+      <button class="icon-btn" id="settingsBtn" aria-label="設定">⚙</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ 老人端 ============ -->
+    <section class="view active" id="view-elder">
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">林阿伯，今天感覺如何？</div>
+          <h1>身體不舒服，直接說給 AI 聽</h1>
+          <p>用講的就好，系統會問你症狀、查最新醫學文獻，再告訴你該不該去醫院、看哪一科。</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-xl" id="startConsultBtn">🎤 我現在不舒服</button>
+            <button class="btn btn-ghost btn-xl" id="locateBtn">📍 定位我的位置</button>
+          </div>
+        </div>
+        <div class="hero-card">
+          <div class="pulse-ring"><span>AI</span></div>
+          <div class="hero-card-label">24 小時健康諮詢</div>
+          <div class="hero-card-meta">語音 · 國台語 · 文獻佐證</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>📍 我的位置與附近醫院</h2>
+            <button class="btn btn-sm" id="refreshMapBtn">重新定位</button>
+          </div>
+          <div class="map-wrap">
+            <div id="map"></div>
+            <div class="map-overlay" id="mapStatus">尚未定位 · 點擊「定位我的位置」</div>
+          </div>
+          <div class="nearby-list" id="nearbyList"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>📚 最新健康知識</h2>
+            <button class="btn btn-sm" id="syncBtn">立即同步</button>
+          </div>
+          <p class="panel-note">定期從 PubMed / Europe PMC 抓取最新文獻，轉成易懂的照護建議。</p>
+          <div class="knowledge-list" id="knowledgeList"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>🩺 附近醫生推薦</h2><span class="panel-hint" id="doctorCountHint">虛擬示範資料｜依專長對口、距離、評價排序</span></div>
+        <div class="filter-bar" id="specialtyFilter"></div>
+        <div class="doctor-grid" id="doctorGridElder"></div>
+      </div>
+    </section>
+
+    <!-- ============ 子女端 ============ -->
+    <section class="view" id="view-child">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">林維振 · 兒子</div>
+          <h1>爸媽的狀況，我隨時都知道</h1>
+          <p>定位、AI 諮詢紀錄、掛號行程與最新健康知識，集中在同一頁。</p>
+        </div>
+        <button class="btn btn-primary" id="childConsultBtn">幫長輩問 AI</button>
+      </div>
+
+      <div class="stat-row">
+        <div class="stat-card"><div class="stat-label">長輩位置</div><div class="stat-value" id="statLocation">--</div><div class="stat-foot" id="statLocationTime">尚未更新</div></div>
+        <div class="stat-card"><div class="stat-label">近期諮詢</div><div class="stat-value" id="statConsult">0 <small>次</small></div><div class="stat-foot">最近 30 天</div></div>
+        <div class="stat-card"><div class="stat-label">待就醫</div><div class="stat-value" id="statAppt">0 <small>筆</small></div><div class="stat-foot">已確認掛號</div></div>
+        <div class="stat-card"><div class="stat-label">知識更新</div><div class="stat-value" id="statKnowledge">0 <small>篇</small></div><div class="stat-foot" id="statSyncTime">尚未同步</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>🧓 長輩狀態</h2></div>
+          <div id="parentCards"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>💬 AI 諮詢紀錄</h2></div>
+          <div id="consultList" class="timeline"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>📅 掛號行程</h2></div>
+        <div id="appointmentListChild" class="table-wrap"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h2>📚 知識補給（可轉寄給長輩）</h2><button class="btn btn-sm" id="syncBtnChild">立即同步</button></div>
+        <div class="knowledge-list" id="knowledgeListChild"></div>
+      </div>
+    </section>
+
+    <!-- ============ 醫生端 ============ -->
+    <section class="view" id="view-doctor">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">醫護後台</div>
+          <h1>掛號與病人的 AI 諮詢摘要</h1>
+          <p>快速掌握今日行程、病人主述與參考文獻。</p>
+        </div>
+        <select id="doctorSelect" class="select"></select>
+      </div>
+      <div class="stat-row">
+        <div class="stat-card"><div class="stat-label">今日掛號</div><div class="stat-value" id="docStatToday">0</div></div>
+        <div class="stat-card"><div class="stat-label">待確認</div><div class="stat-value" id="docStatPending">0</div></div>
+        <div class="stat-card"><div class="stat-label">患者諮詢</div><div class="stat-value" id="docStatConsult">0</div></div>
+        <div class="stat-card"><div class="stat-label">評價平均</div><div class="stat-value" id="docStatRating">-</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>📅 我的掛號</h2></div>
+          <div id="appointmentListDoctor" class="table-wrap"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>💬 病人諮詢摘要</h2></div>
+          <div id="doctorConsultList" class="timeline"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>⭐ 我的評價</h2></div>
+        <div id="doctorReviews" class="review-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 諮詢抽屜 -->
+  <div class="drawer" id="consultDrawer">
+    <div class="drawer-head">
+      <div><div class="drawer-title">AI 健康諮詢</div><div class="drawer-sub" id="consultMode">離線示範模式</div></div>
+      <button class="icon-btn" id="closeConsult">✕</button>
+    </div>
+    <div class="disclaimer">本工具僅提供衛教與就醫方向建議，不能取代醫師診斷。若出現胸痛、意識改變、呼吸困難等症狀請立即撥 120。</div>
+    <div class="chat" id="chatLog"></div>
+    <div class="quick-symptoms" id="quickSymptoms"></div>
+    <div class="composer">
+      <button class="btn btn-mic" id="micBtn" title="方言语音输入">🎤 方言</button>
+      <textarea id="chatInput" rows="2" placeholder="說出你的症狀，例如：頭暈、血壓 150/95…"></textarea>
+      <button class="btn btn-primary" id="sendBtn">送出</button>
+    </div>
+  </div>
+
+  <!-- 掛號彈窗 -->
+  <div class="modal-backdrop" id="apptModal">
+    <div class="modal">
+      <div class="modal-head"><h2 id="apptTitle">確認掛號</h2><button class="icon-btn" id="closeAppt">✕</button></div>
+      <div id="apptBody"></div>
+    </div>
+  </div>
+
+  <!-- 設定彈窗 -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head"><h2>設定</h2><button class="icon-btn" id="closeSettings">✕</button></div>
+      <div class="settings-note">目前是<b>本地演示模式</b>：資料存在這台瀏覽器的 localStorage，不會上傳。若要讓 AI 真的連模型，請填入你自己的 OpenAI 相容 API（金鑰只存在本機，程式碼內沒有任何金鑰）。</div>
+      <label class="field">API 端點<input id="cfgEndpoint" placeholder="https://api.deepseek.com/v1/chat/completions"></label>
+      <label class="field">模型名稱<input id="cfgModel" placeholder="deepseek-chat"></label>
+      <label class="field">API 金鑰（選填）<input id="cfgKey" type="password" placeholder="sk-..."></label>
+      <div class="settings-note" style="margin-top:10px">方言語音辨識（選填）：填入語音轉文字服務後，話筒會改用雲端模型，能真正聽懂方言。同一個金鑰即可，留空則用瀏覽器辨識。</div>
+      <label class="field">語音辨識端點<input id="cfgAsrEndpoint" placeholder="https://api.siliconflow.cn/v1/audio/transcriptions"></label>
+      <label class="field">語音辨識模型<input id="cfgAsrModel" placeholder="FunAudioLLM/SenseVoiceSmall"></label>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="resetDataBtn">重置示範資料</button>
+        <button class="btn btn-primary" id="saveSettingsBtn">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="data.js?v=5"></script>
+  <script src="voice.js?v=1"></script>
+  <script src="app.js?v=5"></script>
+</body>
+</html>
